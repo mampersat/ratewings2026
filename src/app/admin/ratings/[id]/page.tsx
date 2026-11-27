@@ -1,4 +1,4 @@
-import { cookies } from "next/headers";
+import { isAdmin } from "@/lib/admin-session";
 import { redirect, notFound } from "next/navigation";
 import { prisma } from "@/lib/db";
 import Link from "next/link";
@@ -11,8 +11,7 @@ export default async function AdminEditRatingPage({
 }: {
   params: Promise<{ id: string }>;
 }) {
-  const cookieStore = await cookies();
-  if (!cookieStore.get("rw_admin")?.value) redirect("/admin");
+  if (!(await isAdmin())) redirect("/admin");
 
   const { id } = await params;
   const rating = await prisma.rating.findUnique({

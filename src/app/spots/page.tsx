@@ -1,13 +1,16 @@
 import { prisma } from "@/lib/db";
 import SpotsList from "@/components/SpotsList";
+import { getPublicVisibility } from "@/lib/public-visibility";
 
 export const dynamic = "force-dynamic";
 
 async function getSpots() {
+  const { spotWhere, ratingWhere } = await getPublicVisibility();
   const spots = await prisma.spot.findMany({
+    where: spotWhere,
     orderBy: { createdAt: "desc" },
     include: {
-      ratings: { select: { overall: true, sauce: true, createdAt: true } },
+      ratings: { where: ratingWhere, select: { overall: true, sauce: true, createdAt: true } },
     },
   });
 

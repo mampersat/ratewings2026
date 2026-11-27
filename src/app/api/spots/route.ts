@@ -3,11 +3,14 @@ import { headers } from "next/headers";
 import { prisma } from "@/lib/db";
 import { HONEYPOT_FIELD, isHoneypotTripped } from "@/lib/honeypot";
 import { TURNSTILE_FIELD, verifyTurnstile } from "@/lib/turnstile";
+import { getPublicVisibility } from "@/lib/public-visibility";
 
 export async function GET() {
+  const { spotWhere, ratingWhere } = await getPublicVisibility();
   const spots = await prisma.spot.findMany({
+    where: spotWhere,
     orderBy: { createdAt: "desc" },
-    include: { ratings: { select: { overall: true } } },
+    include: { ratings: { where: ratingWhere, select: { overall: true } } },
   });
 
   const data = spots.map((spot) => ({
@@ -21,7 +24,7 @@ export async function GET() {
     ratings: undefined,
   }));
 
-  return NextResponse.json(data);
+  return NextResponse.json(data, { headers: { "Cache-Control": "private, no-store" } });
 }
 
 export async function POST(req: Request) {

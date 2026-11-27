@@ -1,18 +1,21 @@
 import { prisma } from "@/lib/db";
 import RatingForm from "@/components/RatingForm";
 import { notFound } from "next/navigation";
-import { cookies } from "next/headers";
 import Link from "next/link";
+import { isAdmin } from "@/lib/admin-session";
 import { verdictFor } from "@/lib/verdicts";
 import { heatColor } from "@/lib/heat";
+import { getPublicVisibility } from "@/lib/public-visibility";
 
 export const dynamic = "force-dynamic";
 
 async function getSpot(id: string) {
+  const { spotWhere, ratingWhere } = await getPublicVisibility();
   return prisma.spot.findUnique({
-    where: { id },
+    where: { id, AND: spotWhere },
     include: {
       ratings: {
+        where: ratingWhere,
         include: { user: { select: { name: true } } },
         orderBy: { createdAt: "desc" },
       },
@@ -26,8 +29,7 @@ export default async function SpotPage({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
-  const [spot, cookieStore] = await Promise.all([getSpot(id), cookies()]);
-  const isAdmin = !!cookieStore.get("rw_admin")?.value;
+  const [spot, canEdit] = await Promise.all([getSpot(id), isAdmin()]);
 
   if (!spot) notFound();
 
@@ -39,7 +41,7 @@ export default async function SpotPage({
     <div>
       <div className="flex items-start justify-between mb-1">
         <h1 className="text-3xl font-bold text-gray-700 dark:text-gray-200">{spot.name}</h1>
-        {isAdmin && (
+        {canEdit && (
           <Link href={`/admin/spots/${spot.id}`} className="text-sm bg-gray-700 text-gray-300 px-3 py-1.5 rounded-lg hover:bg-gray-600 shrink-0 ml-4">
             Edit Spot
           </Link>

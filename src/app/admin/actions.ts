@@ -1,25 +1,32 @@
 "use server";
 
-import { cookies } from "next/headers";
+import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+import { isAdmin, startAdminSession } from "@/lib/admin-session";
 import { prisma } from "@/lib/db";
+import { setAnonymousRatingVisibility } from "@/lib/rating-visibility";
 
 async function requireAdmin() {
-  const cookieStore = await cookies();
-  if (!cookieStore.get("rw_admin")?.value) redirect("/admin");
+  if (!(await isAdmin())) redirect("/admin");
 }
 
 export async function loginAction(
   _prev: string | null,
   formData: FormData
 ): Promise<string | null> {
-  const password = formData.get("password") as string;
-  if (password === (process.env.ADMIN_PASSWORD ?? "admin")) {
-    const cookieStore = await cookies();
-    cookieStore.set("rw_admin", "1", { httpOnly: true, path: "/", sameSite: "lax" });
+  if (await startAdminSession(formData.get("password"))) {
     redirect("/admin/ratings");
   }
   return "Invalid password";
+}
+
+export async function updateAnonymousRatingVisibility(formData: FormData) {
+  await requireAdmin();
+  const value = formData.get("hideAnonymous");
+  if (value !== "true" && value !== "false") return;
+
+  await setAnonymousRatingVisibility(value === "true");
+  revalidatePath("/", "layout");
 }
 
 export async function updateSpotAction(id: string, formData: FormData) {

@@ -26,10 +26,21 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "Verification failed" }, { status: 400 });
   }
 
-  const { spotId, overall, sauce, crispy, value, notes } = body;
+  const { spotId, overall, sauce, crispy, value, notes, username } = body;
 
   if (!spotId) {
     return NextResponse.json({ error: "spotId is required" }, { status: 400 });
+  }
+
+  const trimmedUsername = typeof username === "string" ? username.trim() : "";
+  if (!trimmedUsername || trimmedUsername.toLowerCase() === "anonymous") {
+    return NextResponse.json({ error: "Username is required" }, { status: 400 });
+  }
+  if (trimmedUsername.length > 40) {
+    return NextResponse.json(
+      { error: "Username must be 40 characters or fewer" },
+      { status: 400 }
+    );
   }
 
   const scores = [overall, sauce, crispy, value];
@@ -40,11 +51,11 @@ export async function POST(req: Request) {
     );
   }
 
-  // Create user lazily on first rating
+  // Create user lazily on first rating, keeping the name in sync with what they typed
   await prisma.user.upsert({
     where: { id: userId },
-    update: {},
-    create: { id: userId, name: "Anonymous", email: `${userId}@anon.ratewings` },
+    update: { name: trimmedUsername },
+    create: { id: userId, name: trimmedUsername, email: `${userId}@anon.ratewings` },
   });
 
   const rating = await prisma.rating.create({

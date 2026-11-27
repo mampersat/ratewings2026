@@ -1,6 +1,7 @@
 import { cookies } from "next/headers";
 import { prisma } from "@/lib/db";
 import { updateNameAction } from "./actions";
+import { getPublicVisibility } from "@/lib/public-visibility";
 
 export const dynamic = "force-dynamic";
 
@@ -19,9 +20,10 @@ export default async function ProfilePage() {
     );
   }
 
+  const { spotWhere, ratingWhere } = await getPublicVisibility();
   const user = await prisma.user.findUnique({
     where: { id: userId },
-    include: { _count: { select: { ratings: true } } },
+    include: { _count: { select: { ratings: { where: { ...ratingWhere, spot: spotWhere } } } } },
   });
 
   const ratingCount = user?._count.ratings ?? 0;

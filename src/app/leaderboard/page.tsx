@@ -1,6 +1,7 @@
 import { prisma } from "@/lib/db";
 import Link from "next/link";
 import HeatBar from "@/components/HeatBar";
+import { getPublicVisibility } from "@/lib/public-visibility";
 
 export const dynamic = "force-dynamic";
 
@@ -17,9 +18,12 @@ type LeaderboardEntry = {
 };
 
 async function getLeaderboard(): Promise<LeaderboardEntry[]> {
+  const { spotWhere, ratingWhere } = await getPublicVisibility();
   const spots = await prisma.spot.findMany({
+    where: spotWhere,
     include: {
       ratings: {
+        where: ratingWhere,
         select: { overall: true, sauce: true, crispy: true, value: true },
       },
     },

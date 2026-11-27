@@ -1,7 +1,9 @@
-import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
+import { isAdmin } from "@/lib/admin-session";
 import { prisma } from "@/lib/db";
+import { getAnonymousRatingVisibility } from "@/lib/rating-visibility";
 import Link from "next/link";
+import { updateAnonymousRatingVisibility } from "../actions";
 import DeleteRatingButton from "./DeleteRatingButton";
 
 export const dynamic = "force-dynamic";
@@ -37,17 +39,19 @@ export default async function AdminRatingsPage({
 }: {
   searchParams: Promise<{ filter?: Filter; sort?: Sort }>;
 }) {
-  const cookieStore = await cookies();
-  if (!cookieStore.get("rw_admin")?.value) redirect("/admin");
+  if (!(await isAdmin())) redirect("/admin");
 
   const { filter = "all", sort = "new" } = await searchParams;
 
-  const ratings = await prisma.rating.findMany({
-    include: {
-      spot: { select: { id: true, name: true } },
-      user: { select: { name: true, email: true } },
-    },
-  });
+  const [{ hideAnonymous, canChange }, ratings] = await Promise.all([
+    getAnonymousRatingVisibility(),
+    prisma.rating.findMany({
+      include: {
+        spot: { select: { id: true, name: true } },
+        user: { select: { name: true, email: true } },
+      },
+    }),
+  ]);
 
   const withMeta = ratings.map((r) => {
     const vals = [r.overall, r.sauce, r.crispy, r.value];
@@ -103,6 +107,20 @@ export default async function AdminRatingsPage({
           Spots →
         </Link>
       </div>
+
+      <form action={updateAnonymousRatingVisibility} className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-gray-700 bg-gray-900 p-4 text-gray-100">
+        <div>
+          <p className="text-sm font-medium">Anonymous ratings on the public site</p>
+          <p className="mt-1 text-sm text-gray-400" role="status">
+            {hideAnonymous ? "Hidden from reviews, scores, and counts." : "Visible in reviews, scores, and counts."}
+          </p>
+          {!canChange && <p className="mt-1 text-sm text-gray-400">This setting becomes editable after the database migration.</p>}
+        </div>
+        <input type="hidden" name="hideAnonymous" value={String(!hideAnonymous)} />
+        <button type="submit" disabled={!canChange} className="min-h-11 rounded-lg border border-gray-600 px-3 text-sm font-medium hover:border-orange-400 focus-visible:outline-2 focus-visible:outline-orange-400 disabled:opacity-50">
+          {hideAnonymous ? "Show anonymous ratings" : "Hide anonymous ratings"}
+        </button>
+      </form>
 
       <div className="flex flex-wrap items-center gap-2 mb-2">
         <span className="text-xs text-gray-500 mr-1">Filter:</span>

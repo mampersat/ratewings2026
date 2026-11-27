@@ -1,4 +1,4 @@
-import { cookies } from "next/headers";
+import { isAdmin } from "@/lib/admin-session";
 import { redirect } from "next/navigation";
 import { prisma } from "@/lib/db";
 import Link from "next/link";
@@ -26,8 +26,7 @@ export default async function AdminSpotsPage({
 }: {
   searchParams: Promise<{ filter?: string; sort?: string; dir?: string }>;
 }) {
-  const cookieStore = await cookies();
-  if (!cookieStore.get("rw_admin")?.value) redirect("/admin");
+  if (!(await isAdmin())) redirect("/admin");
 
   const { filter, sort, dir } = await searchParams;
   const defaultCoordsOnly = filter === "default_coords";

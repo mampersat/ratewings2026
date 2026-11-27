@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import HoneypotField from "./HoneypotField";
 import TurnstileWidget from "./TurnstileWidget";
@@ -93,30 +93,53 @@ function TickScale({
   );
 }
 
+function readUsernameCookie(): string {
+  if (typeof document === "undefined") return "";
+  const match = document.cookie.split("; ").find((c) => c.startsWith("rw_uname="));
+  return match ? decodeURIComponent(match.split("=").slice(1).join("=")) : "";
+}
+
 export default function RatingForm({ spotId }: Props) {
   const router = useRouter();
   const [scores, setScores] = useState(defaultScores());
   const [notes, setNotes] = useState("");
+  const [username, setUsername] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [turnstileToken, setTurnstileToken] = useState("");
   const handleToken = useCallback((token: string) => setTurnstileToken(token), []);
+
+  useEffect(() => setUsername(readUsernameCookie()), []);
 
   const setScore = (key: RatingKey, n: number) =>
     setScores((s) => ({ ...s, [key]: n }));
 
   function ensureUserCookie() {
     if (!document.cookie.split("; ").find((c) => c.startsWith("rw_uid="))) {
-      const id = crypto.randomUUID();
+      // randomUUID is unavailable in insecure contexts (e.g. http://<lan-ip> in dev)
+      const id =
+        typeof crypto.randomUUID === "function"
+          ? crypto.randomUUID()
+          : Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) =>
+              b.toString(16).padStart(2, "0")
+            ).join("");
       document.cookie = `rw_uid=${id}; path=/; max-age=${60 * 60 * 24 * 365}; SameSite=Lax`;
     }
   }
 
   async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    setSubmitting(true);
     setError(null);
+
+    const trimmedUsername = username.trim();
+    if (!trimmedUsername) {
+      setError("Please enter a username");
+      return;
+    }
+
+    setSubmitting(true);
     ensureUserCookie();
+    document.cookie = `rw_uname=${encodeURIComponent(trimmedUsername)}; path=/; max-age=${60 * 60 * 24 * 365}; SameSite=Lax`;
 
     const honeypot = new FormData(e.currentTarget).get(HONEYPOT_FIELD) ?? "";
 
@@ -126,31 +149,36 @@ export default function RatingForm({ spotId }: Props) {
       return;
     }
 
-    const res = await fetch("/api/ratings", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        spotId,
-        ...scores,
-        notes,
-        [HONEYPOT_FIELD]: honeypot,
-        [TURNSTILE_FIELD]: turnstileToken,
-      }),
-    });
+    try {
+      const res = await fetch("/api/ratings", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          spotId,
+          username: trimmedUsername,
+          ...scores,
+          notes,
+          [HONEYPOT_FIELD]: honeypot,
+          [TURNSTILE_FIELD]: turnstileToken,
+        }),
+      });
 
-    if (!res.ok) {
-      const data = await res.json();
-      setError(data.error ?? "Something went wrong");
+      if (!res.ok) {
+        const data = await res.json().catch(() => null);
+        setError(data?.error ?? "Something went wrong");
+        return;
+      }
+
+      router.refresh();
+      setScores(defaultScores());
+      setNotes("");
+      setTurnstileToken("");
+      if (typeof window !== "undefined" && window.turnstile) window.turnstile.reset();
+    } catch {
+      setError("Something went wrong");
+    } finally {
       setSubmitting(false);
-      return;
     }
-
-    router.refresh();
-    setScores(defaultScores());
-    setNotes("");
-    setTurnstileToken("");
-    if (typeof window !== "undefined" && window.turnstile) window.turnstile.reset();
-    setSubmitting(false);
   }
 
   const overall = scores.overall;
@@ -158,6 +186,25 @@ export default function RatingForm({ spotId }: Props) {
   return (
     <form onSubmit={handleSubmit} className="space-y-6 text-[#f4ede2]">
       <HoneypotField />
+
+      <div>
+        <label
+          htmlFor="rating-username"
+          className="font-display text-sm uppercase tracking-[0.18em] text-[#f4ede2] block mb-1.5"
+        >
+          Username <span className="text-[#9a8d82] tracking-normal lowercase">— required</span>
+        </label>
+        <input
+          id="rating-username"
+          type="text"
+          value={username}
+          onChange={(e) => setUsername(e.target.value)}
+          required
+          maxLength={40}
+          className="w-full rounded-lg bg-[#120f0d] border border-[#3a322d] p-3 text-sm text-[#f4ede2] placeholder:text-[#6b6058] focus:border-orange-500 focus:outline-none focus:ring-1 focus:ring-orange-500"
+          placeholder="What should we call you?"
+        />
+      </div>
 
       {/* Hero: the gut verdict */}
       <div className="flex items-end gap-4 border-b border-[#2c2521] pb-5">

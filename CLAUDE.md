@@ -46,7 +46,7 @@ RateWings is a Next.js + TypeScript app for discovering, reviewing, and ranking 
 ## Environment variables
 Copy `.env.example` to `.env.local` and fill in:
 - `DATABASE_URL` — Postgres connection string (local: `postgresql://ratewings:ratewings@localhost:5432/ratewings`)
-- `ADMIN_PASSWORD` — Password for `/admin` (defaults to `"admin"` if unset)
+- `ADMIN_PASSWORD` — Password for `/admin`. Admin login requires this variable.
 - `PROD_DB_URL` — Production Neon DB URL (used by sync script and for pointing local dev at prod)
 - `NEXT_PUBLIC_TURNSTILE_SITE_KEY` — Cloudflare Turnstile site key (public). If unset, the widget is hidden and no challenge is shown.
 - `TURNSTILE_SECRET_KEY` — Cloudflare Turnstile secret. If unset, verification is bypassed in dev but **fails closed in production**.

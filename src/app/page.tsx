@@ -1,6 +1,9 @@
 import { prisma } from "@/lib/db";
 import Link from "next/link";
 import HeatBar from "@/components/HeatBar";
+import type { Prisma } from "@/generated/prisma/client";
+import { getPublicVisibility } from "@/lib/public-visibility";
+import { setWingstopHidden } from "./actions";
 
 export const dynamic = "force-dynamic";
 
@@ -14,9 +17,10 @@ type Ranked = {
   avgSauce: number;
 };
 
-async function getStandings() {
+async function getStandings(where: Prisma.SpotWhereInput, ratingWhere: Prisma.RatingWhereInput) {
   const spots = await prisma.spot.findMany({
-    include: { ratings: { select: { overall: true, sauce: true } } },
+    where,
+    include: { ratings: { where: ratingWhere, select: { overall: true, sauce: true } } },
   });
 
   let totalRatings = 0;
@@ -50,7 +54,8 @@ function place(city: string, state: string) {
 }
 
 export default async function Home() {
-  const { ranked, totalSpots, totalRatings } = await getStandings();
+  const { hideWingstop, spotWhere, ratingWhere } = await getPublicVisibility();
+  const { ranked, totalSpots, totalRatings } = await getStandings(spotWhere, ratingWhere);
   const champ = ranked[0];
   const chase = ranked.slice(1, 6);
 
@@ -85,6 +90,28 @@ export default async function Home() {
             .
           </p>
         </header>
+
+        <div className="mt-4 inline-flex flex-wrap items-center gap-x-4 rounded-lg border border-[#3a322d] bg-[#1a1614] px-3 text-sm text-[#f4ede2]">
+          <form action={setWingstopHidden}>
+            <input type="hidden" name="hideWingstop" value={hideWingstop ? "0" : "1"} />
+            <button
+              type="submit"
+              aria-pressed={hideWingstop}
+              className="inline-flex min-h-11 items-center gap-2.5 rounded-sm font-medium hover:text-white focus-visible:outline-2 focus-visible:outline-orange-400"
+            >
+              <span
+                aria-hidden="true"
+                className={`inline-flex h-5 w-9 items-center rounded-full border p-0.5 ${hideWingstop ? "justify-end border-orange-400 bg-orange-500" : "border-[#796a5f] bg-[#2c2521]"}`}
+              >
+                <span className={`size-3.5 rounded-full ${hideWingstop ? "bg-[#1a1614]" : "bg-[#d5c7bc]"}`} />
+              </span>
+              Hide Wingstop
+            </button>
+          </form>
+          <Link href="/welcome-wingspot-agents" className="inline-flex min-h-11 items-center rounded-sm text-[#d5c7bc] underline underline-offset-4 hover:text-orange-300 focus-visible:outline-2 focus-visible:outline-orange-400">
+            What is this?
+          </Link>
+        </div>
 
         {/* The board */}
         <div className="mt-6 rounded-2xl bg-[#1a1614] border border-[#2c2521] overflow-hidden">

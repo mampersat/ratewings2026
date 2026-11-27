@@ -1,4 +1,4 @@
-import { cookies } from "next/headers";
+import { isAdmin } from "@/lib/admin-session";
 import { redirect, notFound } from "next/navigation";
 import { prisma } from "@/lib/db";
 import Link from "next/link";
@@ -13,8 +13,7 @@ export default async function AdminEditSpotPage({
 }: {
   params: Promise<{ id: string }>;
 }) {
-  const cookieStore = await cookies();
-  if (!cookieStore.get("rw_admin")?.value) redirect("/admin");
+  if (!(await isAdmin())) redirect("/admin");
 
   const { id } = await params;
   const spot = await prisma.spot.findUnique({
@@ -80,7 +79,7 @@ export default async function AdminEditSpotPage({
               <span className="text-gray-600 text-xs ml-2">{r.createdAt.toLocaleString()}</span>
               <div className="text-xs text-gray-500 mt-0.5">
                 Overall: {r.overall} · Heat: {r.sauce} · Crispy: {r.crispy} · Value: {r.value}
-                {r.notes && <span className="ml-2 italic">"{r.notes}"</span>}
+                {r.notes && <span className="ml-2 italic">&quot;{r.notes}&quot;</span>}
               </div>
             </div>
             <div className="flex items-center gap-3">
