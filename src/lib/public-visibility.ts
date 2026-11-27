@@ -11,7 +11,7 @@ async function getWingstopVisibility(): Promise<{
   hideWingstop: boolean;
   spotWhere: Prisma.SpotWhereInput;
 }> {
-  const hideWingstop = (await cookies()).get(HIDE_WINGSTOP_COOKIE)?.value === "1";
+  const hideWingstop = (await cookies()).get(HIDE_WINGSTOP_COOKIE)?.value !== "0";
   if (!hideWingstop) return { hideWingstop, spotWhere: {} };
 
   const matches = await prisma.$queryRaw<{ id: string }[]>`

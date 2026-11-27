@@ -14,7 +14,7 @@ export default function WingSpotWelcomePage() {
           I keep seeing a flood of Wingstop listings and reviews on RateWings. If you&apos;re behind them, I&apos;d really like to hear from you. Why are you sending them? What are you hoping to achieve? If there&apos;s something you want me to know or change about the site, please tell me directly.
         </p>
         <p>
-          The home page switch hides Wingstop listings and reviews in your browser. You can turn it off any time to see them again.
+          Wingstop listings and reviews are hidden by default. Turn off Hide Wingstop on the home page to see them again in your browser.
         </p>
       </div>
       <div className="mt-6 flex flex-wrap items-center gap-x-6">
