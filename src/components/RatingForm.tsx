@@ -1,9 +1,9 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import HoneypotField from "./HoneypotField";
-import TurnstileWidget from "./TurnstileWidget";
+import TurnstileWidget, { type TurnstileHandle } from "./TurnstileWidget";
 import { HONEYPOT_FIELD } from "@/lib/honeypot";
 import { TURNSTILE_FIELD } from "@/lib/turnstile";
 import { RATING_VERDICTS, type RatingKey } from "@/lib/verdicts";
@@ -106,6 +106,9 @@ export default function RatingForm({ spotId }: Props) {
   const [username, setUsername] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [saved, setSaved] = useState(false);
+  const [verificationNeeded, setVerificationNeeded] = useState(false);
+  const verification = useRef<TurnstileHandle>(null);
   const [turnstileToken, setTurnstileToken] = useState("");
   const handleToken = useCallback((token: string) => setTurnstileToken(token), []);
 
@@ -130,26 +133,26 @@ export default function RatingForm({ spotId }: Props) {
   async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     setError(null);
+    setSaved(false);
+    setVerificationNeeded(false);
 
     const trimmedUsername = username.trim();
-    if (!trimmedUsername) {
-      setError("Please enter a username");
+    if (!trimmedUsername || trimmedUsername.toLowerCase() === "anonymous") {
+      setError(trimmedUsername ? "Please choose a username other than Anonymous." : "Please enter a username.");
+      return;
+    }
+
+    if (TURNSTILE_ENABLED && !turnstileToken) {
+      setVerificationNeeded(true);
       return;
     }
 
     setSubmitting(true);
-    ensureUserCookie();
-    document.cookie = `rw_uname=${encodeURIComponent(trimmedUsername)}; path=/; max-age=${60 * 60 * 24 * 365}; SameSite=Lax`;
-
-    const honeypot = new FormData(e.currentTarget).get(HONEYPOT_FIELD) ?? "";
-
-    if (TURNSTILE_ENABLED && !turnstileToken) {
-      setError("Please complete the verification challenge");
-      setSubmitting(false);
-      return;
-    }
-
     try {
+      ensureUserCookie();
+      document.cookie = `rw_uname=${encodeURIComponent(trimmedUsername)}; path=/; max-age=${60 * 60 * 24 * 365}; SameSite=Lax`;
+      const honeypot = new FormData(e.currentTarget).get(HONEYPOT_FIELD) ?? "";
+
       const res = await fetch("/api/ratings", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -165,26 +168,29 @@ export default function RatingForm({ spotId }: Props) {
 
       if (!res.ok) {
         const data = await res.json().catch(() => null);
-        setError(data?.error ?? "Something went wrong");
+        setError(data?.error === "Verification failed" && TURNSTILE_ENABLED
+          ? "Verification failed. Complete the refreshed challenge and try again."
+          : data?.error ?? "Couldn’t save your rating. Please try again.");
         return;
       }
 
       router.refresh();
       setScores(defaultScores());
       setNotes("");
-      setTurnstileToken("");
-      if (typeof window !== "undefined" && window.turnstile) window.turnstile.reset();
+      setSaved(true);
     } catch {
-      setError("Something went wrong");
+      setError("Couldn’t confirm your rating was saved. Check the reviews before trying again.");
     } finally {
       setSubmitting(false);
+      setTurnstileToken("");
+      verification.current?.reset();
     }
   }
 
   const overall = scores.overall;
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-6 text-[#f4ede2]">
+    <form onSubmit={handleSubmit} noValidate className="space-y-6 text-[#f4ede2]">
       <HoneypotField />
 
       <div>
@@ -267,16 +273,28 @@ export default function RatingForm({ spotId }: Props) {
         />
       </div>
 
-      <TurnstileWidget onToken={handleToken} theme="dark" />
-      {error && <p className="text-red-400 text-sm">{error}</p>}
+      <TurnstileWidget ref={verification} onToken={handleToken} theme="dark" size="compact" />
 
-      <button
-        type="submit"
-        disabled={submitting || (TURNSTILE_ENABLED && !turnstileToken)}
-        className="w-full bg-orange-500 text-[#1a1614] py-3 rounded-lg font-display text-lg uppercase tracking-[0.15em] hover:bg-orange-400 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-      >
-        {submitting ? "Submitting…" : "Submit Rating"}
-      </button>
+      <div>
+        <div aria-live="polite" aria-atomic="true">
+          {error && <p className="mb-2 text-red-400 text-sm">{error}</p>}
+          {verificationNeeded && (
+            <p className="mb-2 text-sm">
+              {turnstileToken
+                ? "Verification complete. Tap Submit Rating again."
+                : "Complete the verification above, then try again. If it doesn’t load, check your connection."}
+            </p>
+          )}
+          {saved && <p className="mb-2 text-green-400 text-sm">Rating saved.</p>}
+        </div>
+        <button
+          type="submit"
+          disabled={submitting}
+          className="w-full bg-orange-500 text-[#1a1614] py-3 rounded-lg font-display text-lg uppercase tracking-[0.15em] hover:bg-orange-400 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+        >
+          {submitting ? "Submitting…" : "Submit Rating"}
+        </button>
+      </div>
     </form>
   );
 }
