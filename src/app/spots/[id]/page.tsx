@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/db";
 import RatingForm from "@/components/RatingForm";
+import { cookies } from "next/headers";
 import { notFound } from "next/navigation";
 import Link from "next/link";
 import { isAdmin } from "@/lib/admin-session";
@@ -23,13 +24,23 @@ async function getSpot(id: string) {
   });
 }
 
+async function getRatingUsername() {
+  const cookieStore = await cookies();
+  const userId = cookieStore.get("rw_uid")?.value;
+  const user = userId
+    ? await prisma.user.findUnique({ where: { id: userId }, select: { name: true } })
+    : null;
+  const name = (user?.name ?? cookieStore.get("rw_uname")?.value ?? "").trim();
+  return name.length <= 40 && name.toLowerCase() !== "anonymous" ? name : "";
+}
+
 export default async function SpotPage({
   params,
 }: {
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
-  const [spot, canEdit] = await Promise.all([getSpot(id), isAdmin()]);
+  const [spot, canEdit, username] = await Promise.all([getSpot(id), isAdmin(), getRatingUsername()]);
 
   if (!spot) notFound();
 
@@ -98,7 +109,7 @@ export default async function SpotPage({
         <h2 className="font-display text-2xl uppercase tracking-[0.15em] text-[#f4ede2] mb-5">
           Rate the Wings
         </h2>
-        <RatingForm spotId={spot.id} />
+        <RatingForm spotId={spot.id} initialUsername={username} />
       </div>
 
       {/* Reviews list */}

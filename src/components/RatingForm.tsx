@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import HoneypotField from "./HoneypotField";
 import TurnstileWidget, { type TurnstileHandle } from "./TurnstileWidget";
@@ -13,6 +13,7 @@ const TURNSTILE_ENABLED = !!process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY;
 
 type Props = {
   spotId: string;
+  initialUsername: string;
 };
 
 const AXES: { key: RatingKey; label: string; heat?: boolean; hero?: boolean }[] = [
@@ -93,17 +94,10 @@ function TickScale({
   );
 }
 
-function readUsernameCookie(): string {
-  if (typeof document === "undefined") return "";
-  const match = document.cookie.split("; ").find((c) => c.startsWith("rw_uname="));
-  return match ? decodeURIComponent(match.split("=").slice(1).join("=")) : "";
-}
-
-export default function RatingForm({ spotId }: Props) {
+export default function RatingForm({ spotId, initialUsername }: Props) {
   const router = useRouter();
   const [scores, setScores] = useState(defaultScores());
   const [notes, setNotes] = useState("");
-  const [username, setUsername] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
@@ -111,8 +105,6 @@ export default function RatingForm({ spotId }: Props) {
   const verification = useRef<TurnstileHandle>(null);
   const [turnstileToken, setTurnstileToken] = useState("");
   const handleToken = useCallback((token: string) => setTurnstileToken(token), []);
-
-  useEffect(() => setUsername(readUsernameCookie()), []);
 
   const setScore = (key: RatingKey, n: number) =>
     setScores((s) => ({ ...s, [key]: n }));
@@ -136,7 +128,8 @@ export default function RatingForm({ spotId }: Props) {
     setSaved(false);
     setVerificationNeeded(false);
 
-    const trimmedUsername = username.trim();
+    const formData = new FormData(e.currentTarget);
+    const trimmedUsername = String(formData.get("username") ?? "").trim();
     if (!trimmedUsername || trimmedUsername.toLowerCase() === "anonymous") {
       setError(trimmedUsername ? "Please choose a username other than Anonymous." : "Please enter a username.");
       return;
@@ -150,8 +143,7 @@ export default function RatingForm({ spotId }: Props) {
     setSubmitting(true);
     try {
       ensureUserCookie();
-      document.cookie = `rw_uname=${encodeURIComponent(trimmedUsername)}; path=/; max-age=${60 * 60 * 24 * 365}; SameSite=Lax`;
-      const honeypot = new FormData(e.currentTarget).get(HONEYPOT_FIELD) ?? "";
+      const honeypot = formData.get(HONEYPOT_FIELD) ?? "";
 
       const res = await fetch("/api/ratings", {
         method: "POST",
@@ -202,9 +194,10 @@ export default function RatingForm({ spotId }: Props) {
         </label>
         <input
           id="rating-username"
+          name="username"
           type="text"
-          value={username}
-          onChange={(e) => setUsername(e.target.value)}
+          defaultValue={initialUsername}
+          autoComplete="nickname"
           required
           maxLength={40}
           className="w-full rounded-lg bg-[#120f0d] border border-[#3a322d] p-3 text-sm text-[#f4ede2] placeholder:text-[#6b6058] focus:border-orange-500 focus:outline-none focus:ring-1 focus:ring-orange-500"
